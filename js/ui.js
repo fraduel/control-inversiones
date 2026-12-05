@@ -4,7 +4,6 @@ import { fmtCurrency, fmtPct, calculateXIRR } from './finance.js';
 export function renderPortfolioOverview() {
   const fPlat = document.getElementById('filterPlatform').value;
   const fProd = document.getElementById('filterProduct').value;
-  const showClosed = document.getElementById('showClosedProducts')?.checked ?? true;
 
   // Filtrar productos según plataforma y producto seleccionados (para los totales globales)
   const matchingProducts = state.products.filter((p) => {
@@ -43,87 +42,57 @@ export function renderPortfolioOverview() {
   xirrEl.textContent = fmtPct(globalXirr);
   xirrEl.className = globalXirr > 0 ? 'pos' : globalXirr < 0 ? 'neg' : '';
 
-  // Productos visibles en la tabla según el checkbox "Mostrar cerrados"
-  const visibleProducts = matchingProducts.filter((p) => showClosed || !p.closed);
+  // Agrupar por plataforma
+  const platformNames = [...new Set(matchingProducts.map((p) => p.platform))].sort();
+  const tbody = document.getElementById('platformsSummaryBody');
 
-  const tbody = document.getElementById('productsSummaryBody');
-  if (visibleProducts.length === 0) {
+  if (platformNames.length === 0) {
     tbody.innerHTML =
-      '<tr><td colspan="8" class="empty-msg">No hay productos para mostrar.</td></tr>';
+      '<tr><td colspan="7" class="empty-msg">No hay plataformas para mostrar.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = visibleProducts
-    .map((prod) => {
-      const pEntries = filteredEntries.filter((e) => e.productId === prod.id);
+  tbody.innerHTML = platformNames
+    .map((platform) => {
+      const platProducts = matchingProducts.filter((p) => p.platform === platform);
+      const platProdIds = new Set(platProducts.map((p) => p.id));
+      const pEntries = filteredEntries.filter((e) => platProdIds.has(e.productId));
+
+      const activeCount = platProducts.filter((p) => !p.closed).length;
+      const totalCount = platProducts.length;
+
       const inv = pEntries
         .filter((e) => e.type === 'SUSCRIPCIÓN')
         .reduce((s, e) => s + e.amount, 0);
       const ret = pEntries
         .filter((e) => e.type === 'REEMBOLSO')
         .reduce((s, e) => s + e.amount, 0);
-      const curVal = prod.closed ? 0 : parseFloat(prod.currentValue) || 0;
-      const pXirr = calculateXIRR(pEntries, curVal);
+      const curVal = platProducts.reduce(
+        (s, p) => s + (p.closed ? 0 : parseFloat(p.currentValue) || 0),
+        0
+      );
+
+      const platXirr = calculateXIRR(pEntries, curVal);
 
       const baseTotal = totalCurrentVal > 0 ? totalCurrentVal : Math.max(0, netInvested);
-      const baseProd = totalCurrentVal > 0 ? curVal : Math.max(0, inv - ret);
-      const weight = prod.closed
-        ? '0%'
-        : baseTotal > 0
-          ? ((baseProd / baseTotal) * 100).toFixed(1) + '%'
-          : '0%';
-      const xirrClass = pXirr > 0 ? 'pos' : pXirr < 0 ? 'neg' : '';
+      const basePlat = totalCurrentVal > 0 ? curVal : Math.max(0, inv - ret);
+      const weight = baseTotal > 0 ? ((basePlat / baseTotal) * 100).toFixed(1) + '%' : '0%';
+      const xirrClass = platXirr > 0 ? 'pos' : platXirr < 0 ? 'neg' : '';
 
       return `
-        <tr class="${prod.closed ? 'row-closed' : ''}">
-          <td><strong>${prod.name}</strong></td>
-          <td>${prod.platform}</td>
+        <tr class="${activeCount === 0 ? 'row-closed' : ''}">
+          <td><strong>${platform}</strong></td>
+          <td>${activeCount} / ${totalCount}</td>
           <td class="amount">${fmtCurrency(inv)}</td>
           <td class="amount">${fmtCurrency(ret)}</td>
           <td>${weight}</td>
-          <td>
-            <input type="number" class="inline-val-input" step="0.01" min="0"
-              value="${curVal}" data-prod-id="${prod.id}" ${prod.closed ? 'disabled' : ''}
-              title="${prod.closed ? 'Producto cerrado' : 'Editar valor actual'}">
-          </td>
-          <td class="amount ${xirrClass}">${fmtPct(pXirr)}</td>
-          <td>
-            <button type="button" class="btn-status ${prod.closed ? 'closed' : ''}"
-              data-toggle-id="${prod.id}" title="Haz clic para cambiar estado">
-              ${prod.closed ? 'Cerrado' : 'Activo'}
-            </button>
-          </td>
+          <td class="amount">${fmtCurrency(curVal)}</td>
+          <td class="amount ${xirrClass}">${fmtPct(platXirr)}</td>
         </tr>
       `;
     })
     .join('');
-
-  // Cambiar valor actual desde la tabla
-  tbody.querySelectorAll('.inline-val-input').forEach((input) => {
-    input.addEventListener('change', (e) => {
-      const prod = state.products.find((p) => p.id === e.target.dataset.prodId);
-      if (prod && !prod.closed) {
-        prod.currentValue = parseFloat(e.target.value) || 0;
-        saveData();
-        renderPortfolioOverview();
-      }
-    });
-  });
-
-  // Alternar estado Activo / Cerrado con un clic
-  tbody.querySelectorAll('.btn-status').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      const prod = state.products.find((p) => p.id === e.target.dataset.toggleId);
-      if (prod) {
-        prod.closed = !prod.closed;
-        if (prod.closed) prod.currentValue = 0;
-        saveData();
-        renderPortfolioOverview();
-      }
-    });
-  });
 }
-
 
 export function populateFilters() {
   const yearSel = document.getElementById('filterYear');
@@ -156,11 +125,13 @@ export function renderTable() {
   const fYear = document.getElementById('filterYear').value;
   const fPlat = document.getElementById('filterPlatform').value;
   const fProd = document.getElementById('filterProduct').value;
+  const showClosed = document.getElementById('showClosedEntries')?.checked ?? true;
 
   const filtered = state.entries
     .filter((entry) => {
       const prod = state.products.find((p) => p.id === entry.productId);
       if (!prod) return false;
+      if (!showClosed && prod.closed) return false;
       if (fYear && !entry.date.startsWith(fYear)) return false;
       if (fPlat && prod.platform !== fPlat) return false;
       if (fProd && prod.id !== fProd) return false;
@@ -173,7 +144,7 @@ export function renderTable() {
 
   if (filtered.length === 0) {
     tbody.innerHTML =
-      '<tr><td colspan="5" class="empty-msg">No hay entradas registradas. Pulsa F1 para crear una.</td></tr>';
+      '<tr><td colspan="5" class="empty-msg">No hay entradas registradas con los filtros actuales.</td></tr>';
     return;
   }
 
@@ -181,6 +152,7 @@ export function renderTable() {
     const prod = state.products.find((p) => p.id === entry.productId);
     const tr = document.createElement('tr');
     if (entry.id === state.selectedEntryId) tr.classList.add('selected');
+    if (prod.closed) tr.classList.add('row-closed');
 
     tr.addEventListener('click', () => selectRow(entry.id));
     tr.addEventListener('dblclick', () => {
@@ -189,10 +161,12 @@ export function renderTable() {
     });
 
     const badgeClass = entry.type === 'SUSCRIPCIÓN' ? 'sub' : 'red';
+    const closedTag = prod.closed ? '<span class="badge closed-tag">Cerrado</span>' : '';
+
     tr.innerHTML = `
       <td>${entry.date}</td>
       <td><span class="badge ${badgeClass}">${entry.type}</span></td>
-      <td><strong>${prod.name}</strong></td>
+      <td><strong>${prod.name}</strong>${closedTag}</td>
       <td>${prod.platform}</td>
       <td class="amount">${fmtCurrency(entry.amount)}</td>
     `;
@@ -255,8 +229,8 @@ export function openModal(mode) {
 
   if (mode === 'create') {
     document.getElementById('entryForm').reset();
-    document.getElementById('entryDate').value = new Date().toISOString().split('T');
-    prodSelect.value = availableProducts.length > 0 ? availableProducts.id : '__NEW__';
+    document.getElementById('entryDate').value = new Date().toISOString().split('T')[0];
+    prodSelect.value = availableProducts.length > 0 ? availableProducts[0].id : '__NEW__';
   } else if (editingEntry) {
     document.getElementById('entryDate').value = editingEntry.date;
     document.getElementById('entryAmount').value = editingEntry.amount;
@@ -405,4 +379,3 @@ export function refreshAll() {
   populateFilters();
   renderTable();
 }
-
