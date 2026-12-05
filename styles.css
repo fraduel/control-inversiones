@@ -143,7 +143,7 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* Acordeón comparativa productos */
+/* Acordeón comparativa plataformas */
 .products-overview {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -164,13 +164,6 @@ button:disabled {
   border: none;
 }
 
-.inline-val-input {
-  width: 110px;
-  padding: 4px 8px;
-  font-size: 0.9rem;
-  text-align: right;
-}
-
 /* Filtros */
 .filters {
   display: grid;
@@ -181,12 +174,35 @@ button:disabled {
   border-radius: 8px;
   border: 1px solid var(--border);
   margin-bottom: 20px;
+  align-items: end;
 }
 
 .filter-group {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.filter-checkbox-group {
+  justify-content: center;
+  padding-bottom: 6px;
+}
+
+.filter-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 0.92rem;
+  user-select: none;
+}
+
+.filter-checkbox-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
 }
 
 label {
@@ -242,6 +258,11 @@ th {
   outline: 2px solid var(--primary);
 }
 
+tr.row-closed {
+  opacity: 0.65;
+  background-color: #f8fafc;
+}
+
 .empty-msg {
   text-align: center;
   color: var(--text-muted);
@@ -263,6 +284,13 @@ th {
 .badge.red {
   background: #fee2e2;
   color: var(--red);
+}
+
+.badge.closed-tag {
+  background: #e2e8f0;
+  color: #475569;
+  margin-left: 6px;
+  font-size: 0.72rem;
 }
 
 .pos { color: var(--green); font-weight: 600; }
@@ -412,40 +440,10 @@ th {
   margin-top: 20px;
 }
 
-.toggle-closed {
-  float: right;
-  font-weight: normal;
-  font-size: 0.85rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-}
-
 .closed-checkbox-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
   color: var(--text);
-}
-
-tr.row-closed {
-  opacity: 0.65;
-  background-color: #f8fafc;
-}
-
-.btn-status {
-  padding: 4px 10px;
-  font-size: 0.78rem;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: #dcfce7;
-  color: var(--green);
-  font-weight: 600;
-}
-
-.btn-status.closed {
-  background: #e2e8f0;
-  color: #475569;
 }
