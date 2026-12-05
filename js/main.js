@@ -29,7 +29,7 @@ function initApp() {
   document.getElementById('importFile')?.addEventListener('change', importJSON);
   document.getElementById('btnExportCSV')?.addEventListener('click', exportCSV);
 
-    document.getElementById('filterYear')?.addEventListener('change', renderTable);
+  document.getElementById('filterYear')?.addEventListener('change', renderTable);
   document.getElementById('filterPlatform')?.addEventListener('change', () => {
     renderPortfolioOverview();
     renderTable();
@@ -38,6 +38,7 @@ function initApp() {
     renderPortfolioOverview();
     renderTable();
   });
+  document.getElementById('showClosedEntries')?.addEventListener('change', renderTable);
 
   document.getElementById('entryProduct')?.addEventListener('change', handleProductChange);
   document.getElementById('modalCurrentValue')?.addEventListener('input', () => {
@@ -45,7 +46,6 @@ function initApp() {
     if (val !== '__NEW__') updateProductStats(val);
   });
   document.getElementById('entryForm')?.addEventListener('submit', saveEntry);
-  document.getElementById('showClosedProducts')?.addEventListener('change', renderPortfolioOverview);
 
   document.getElementById('modalProductClosed')?.addEventListener('change', (e) => {
     const valInput = document.getElementById('modalCurrentValue');
@@ -58,7 +58,6 @@ function initApp() {
     const prodId = document.getElementById('entryProduct').value;
     if (prodId !== '__NEW__') updateProductStats(prodId);
   });
-
 
   window.addEventListener(
     'keydown',
@@ -99,4 +98,3 @@ if (document.readyState === 'loading') {
 } else {
   initApp();
 }
-
