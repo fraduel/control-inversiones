@@ -43,29 +43,23 @@
     </div>
   </section>
 
-  <!-- Comparativa por Producto (XIRR) -->
-    <details class="products-overview" open>
-    <summary>
-      Resumen y Comparativa por Producto
-      <label class="toggle-closed" onclick="event.stopPropagation()">
-        <input type="checkbox" id="showClosedProducts" checked> Mostrar cerrados
-      </label>
-    </summary>
+  <!-- Comparativa por Plataforma (XIRR) -->
+  <details class="products-overview" open>
+    <summary>Resumen y Comparativa por Plataforma</summary>
     <div class="table-wrapper inner-table">
       <table>
         <thead>
           <tr>
-            <th>Producto</th>
             <th>Plataforma</th>
+            <th>Productos Activos</th>
             <th>Invertido</th>
             <th>Devuelto</th>
             <th>Peso (%)</th>
             <th>Valor Actual (€)</th>
             <th>XIRR (Anual)</th>
-            <th>Estado</th>
           </tr>
         </thead>
-        <tbody id="productsSummaryBody"></tbody>
+        <tbody id="platformsSummaryBody"></tbody>
       </table>
     </div>
   </details>
@@ -89,6 +83,12 @@
       <select id="filterProduct">
         <option value="">Todos los productos</option>
       </select>
+    </div>
+    <div class="filter-group filter-checkbox-group">
+      <label class="filter-checkbox-label" for="showClosedEntries">
+        <input type="checkbox" id="showClosedEntries" checked>
+        Mostrar cerrados
+      </label>
     </div>
   </section>
 
@@ -167,7 +167,6 @@
           </label>
         </div>
 
-
         <div class="stats-grid">
           <div class="stat-card">
             <span>% Cartera</span>
@@ -218,4 +217,3 @@
 
 </body>
 </html>
-
