@@ -447,3 +447,8 @@ tr.row-closed {
   cursor: pointer;
   color: var(--text);
 }
+
+.badge.val {
+  background: #dbeafe;
+  color: var(--primary);
+}
