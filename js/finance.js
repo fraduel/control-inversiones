@@ -22,8 +22,13 @@ export function getLatestValuation(product, allEntries) {
     return { value: valuations[0].amount, date: valuations[0].date };
   }
 
+  // Si no té valoracions, fa servir l'import invertit (suma de subscripcions)
+  const invested = allEntries
+    .filter((e) => e.productId === product.id && e.type === 'SUSCRIPCIÓN')
+    .reduce((sum, e) => sum + e.amount, 0);
+
   return {
-    value: parseFloat(product.currentValue) || 0,
+    value: invested,
     date: new Date().toISOString().split('T')[0]
   };
 }
