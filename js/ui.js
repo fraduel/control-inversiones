@@ -59,14 +59,19 @@ export function renderPortfolioOverview() {
     .map((platform) => {
       const platProducts = matchingProducts.filter((p) => p.platform === platform);
       const platProdIds = new Set(platProducts.map((p) => p.id));
+      const activeProdIds = new Set(
+        platProducts.filter((p) => !p.closed).map((p) => p.id)
+      );
       const pEntries = filteredEntries.filter((e) => platProdIds.has(e.productId));
 
-      const activeCount = platProducts.filter((p) => !p.closed).length;
+      const activeCount = activeProdIds.size;
       const totalCount = platProducts.length;
 
+      // Només subscripcions dels productes actius de la plataforma
       const inv = pEntries
-        .filter((e) => e.type === 'SUSCRIPCIÓN')
+        .filter((e) => e.type === 'SUSCRIPCIÓN' && activeProdIds.has(e.productId))
         .reduce((s, e) => s + e.amount, 0);
+
       const ret = pEntries
         .filter((e) => e.type === 'REEMBOLSO')
         .reduce((s, e) => s + e.amount, 0);
