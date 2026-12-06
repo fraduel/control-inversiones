@@ -1,11 +1,10 @@
 import { state, saveData } from './state.js';
-import { fmtCurrency, fmtPct, calculateXIRR } from './finance.js';
+import { fmtCurrency, fmtPct, calculateXIRR, getLatestValuation } from './finance.js';
 
 export function renderPortfolioOverview() {
   const fPlat = document.getElementById('filterPlatform').value;
   const fProd = document.getElementById('filterProduct').value;
 
-  // Filtrar productos según plataforma y producto seleccionados (para los totales globales)
   const matchingProducts = state.products.filter((p) => {
     if (fPlat && p.platform !== fPlat) return false;
     if (fProd && p.id !== fProd) return false;
@@ -24,12 +23,16 @@ export function renderPortfolioOverview() {
     .reduce((sum, e) => sum + e.amount, 0);
 
   const netInvested = totalInvested - totalReturned;
-  const totalCurrentVal = matchingProducts.reduce(
-    (sum, p) => sum + (p.closed ? 0 : parseFloat(p.currentValue) || 0),
-    0
-  );
+
+  // Últimes valoracions dels productes coincidents
+  const productValuations = matchingProducts.map((p) => ({
+    product: p,
+    ...getLatestValuation(p, state.entries)
+  }));
+
+  const totalCurrentVal = productValuations.reduce((sum, item) => sum + item.value, 0);
   const profit = totalCurrentVal + totalReturned - totalInvested;
-  const globalXirr = calculateXIRR(filteredEntries, totalCurrentVal);
+  const globalXirr = calculateXIRR(filteredEntries, productValuations);
 
   document.getElementById('globalNetInvested').textContent = fmtCurrency(netInvested);
   document.getElementById('globalCurrentValue').textContent = fmtCurrency(totalCurrentVal);
@@ -42,7 +45,7 @@ export function renderPortfolioOverview() {
   xirrEl.textContent = fmtPct(globalXirr);
   xirrEl.className = globalXirr > 0 ? 'pos' : globalXirr < 0 ? 'neg' : '';
 
-  // Agrupar por plataforma
+  // Agrupar per plataforma
   const platformNames = [...new Set(matchingProducts.map((p) => p.platform))].sort();
   const tbody = document.getElementById('platformsSummaryBody');
 
@@ -67,12 +70,12 @@ export function renderPortfolioOverview() {
       const ret = pEntries
         .filter((e) => e.type === 'REEMBOLSO')
         .reduce((s, e) => s + e.amount, 0);
-      const curVal = platProducts.reduce(
-        (s, p) => s + (p.closed ? 0 : parseFloat(p.currentValue) || 0),
-        0
-      );
 
-      const platXirr = calculateXIRR(pEntries, curVal);
+      // Suma només de les últimes valoracions de cada producte de la plataforma
+      const platValuations = platProducts.map((p) => getLatestValuation(p, state.entries));
+      const curVal = platValuations.reduce((s, v) => s + v.value, 0);
+
+      const platXirr = calculateXIRR(pEntries, platValuations);
 
       const baseTotal = totalCurrentVal > 0 ? totalCurrentVal : Math.max(0, netInvested);
       const basePlat = totalCurrentVal > 0 ? curVal : Math.max(0, inv - ret);
@@ -137,7 +140,11 @@ export function renderTable() {
       if (fProd && prod.id !== fProd) return false;
       return true;
     })
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .sort((a, b) => {
+      const dateDiff = b.date.localeCompare(a.date);
+      if (dateDiff !== 0) return dateDiff;
+      return b.id.localeCompare(a.id);
+    });
 
   const tbody = document.getElementById('entriesBody');
   tbody.innerHTML = '';
@@ -160,7 +167,8 @@ export function renderTable() {
       editSelected();
     });
 
-    const badgeClass = entry.type === 'SUSCRIPCIÓN' ? 'sub' : 'red';
+    const badgeClass =
+      entry.type === 'SUSCRIPCIÓN' ? 'sub' : entry.type === 'REEMBOLSO' ? 'red' : 'val';
     const closedTag = prod.closed ? '<span class="badge closed-tag">Cerrado</span>' : '';
 
     tr.innerHTML = `
@@ -205,6 +213,56 @@ export function deleteSelected() {
   refreshAll();
 }
 
+function populateModalProducts(allowNew = true) {
+  const editingEntry =
+    state.modalMode === 'edit' && state.selectedEntryId
+      ? state.entries.find((e) => e.id === state.selectedEntryId)
+      : null;
+
+  const availableProducts = state.products.filter(
+    (p) => !p.closed || (editingEntry && p.id === editingEntry.productId)
+  );
+
+  const prodSelect = document.getElementById('entryProduct');
+  const prevValue = prodSelect.value;
+
+  const newOpt = allowNew ? '<option value="__NEW__">+ Nuevo producto...</option>' : '';
+  const emptyOpt =
+    !allowNew && availableProducts.length === 0
+      ? '<option value="">No hay productos activos disponibles</option>'
+      : '';
+
+  prodSelect.innerHTML =
+    newOpt +
+    emptyOpt +
+    availableProducts
+      .map((p) => `<option value="${p.id}">${p.name} (${p.platform})</option>`)
+      .join('');
+
+  if (prevValue && [...prodSelect.options].some((o) => o.value === prevValue)) {
+    prodSelect.value = prevValue;
+  } else if (availableProducts.length > 0) {
+    prodSelect.value = availableProducts[0].id;
+  } else if (allowNew) {
+    prodSelect.value = '__NEW__';
+  }
+}
+
+export function handleTypeChange() {
+  const type = document.getElementById('entryType').value;
+  const isValuation = type === 'VALORACIÓ';
+
+  populateModalProducts(!isValuation);
+
+  // Si es VALORACIÓ, l'import introduït ja és el valor actual, amaguem l'input manual
+  const valInputWrapper = document.getElementById('modalCurrentValue')?.parentElement;
+  if (valInputWrapper) {
+    valInputWrapper.style.display = isValuation ? 'none' : 'block';
+  }
+
+  handleProductChange();
+}
+
 export function openModal(mode) {
   state.modalMode = mode;
   document.getElementById('modalTitle').textContent =
@@ -215,30 +273,22 @@ export function openModal(mode) {
       ? state.entries.find((e) => e.id === state.selectedEntryId)
       : null;
 
-  // Al crear, ocultar productos cerrados; al editar, incluir el de la entrada aunque esté cerrado
-  const availableProducts = state.products.filter(
-    (p) => !p.closed || (editingEntry && p.id === editingEntry.productId)
-  );
-
-  const prodSelect = document.getElementById('entryProduct');
-  prodSelect.innerHTML =
-    '<option value="__NEW__">+ Nuevo producto...</option>' +
-    availableProducts
-      .map((p) => `<option value="${p.id}">${p.name} (${p.platform})</option>`)
-      .join('');
-
   if (mode === 'create') {
     document.getElementById('entryForm').reset();
     document.getElementById('entryDate').value = new Date().toISOString().split('T')[0];
-    prodSelect.value = availableProducts.length > 0 ? availableProducts[0].id : '__NEW__';
+    populateModalProducts(true);
+    const available = state.products.filter((p) => !p.closed);
+    document.getElementById('entryProduct').value =
+      available.length > 0 ? available[0].id : '__NEW__';
   } else if (editingEntry) {
     document.getElementById('entryDate').value = editingEntry.date;
     document.getElementById('entryAmount').value = editingEntry.amount;
     document.getElementById('entryType').value = editingEntry.type;
-    prodSelect.value = editingEntry.productId;
+    populateModalProducts(editingEntry.type !== 'VALORACIÓ');
+    document.getElementById('entryProduct').value = editingEntry.productId;
   }
 
-  handleProductChange();
+  handleTypeChange();
   document.getElementById('modalBackdrop').classList.add('open');
 }
 
@@ -258,6 +308,14 @@ export function handleProductChange() {
   const nameInput = document.getElementById('newProdName');
   const platInput = document.getElementById('newProdPlatform');
 
+  if (!val) {
+    newBox.classList.remove('visible');
+    statsBox.classList.remove('visible');
+    nameInput.required = false;
+    platInput.required = false;
+    return;
+  }
+
   if (val === '__NEW__') {
     newBox.classList.add('visible');
     statsBox.classList.remove('visible');
@@ -269,9 +327,10 @@ export function handleProductChange() {
     platInput.required = false;
     const prod = state.products.find((p) => p.id === val);
     const isClosed = Boolean(prod?.closed);
+    const latestVal = prod ? getLatestValuation(prod, state.entries).value : 0;
 
     const valInput = document.getElementById('modalCurrentValue');
-    valInput.value = isClosed ? 0 : prod?.currentValue || 0;
+    valInput.value = isClosed ? 0 : latestVal;
     valInput.disabled = isClosed;
 
     document.getElementById('modalProductClosed').checked = isClosed;
@@ -282,7 +341,24 @@ export function handleProductChange() {
 }
 
 export function updateProductStats(productId) {
-  const currentVal = parseFloat(document.getElementById('modalCurrentValue').value) || 0;
+  const prod = state.products.find((p) => p.id === productId);
+  if (!prod) return;
+
+  const type = document.getElementById('entryType').value;
+  const isClosed = document.getElementById('modalProductClosed').checked;
+
+  let currentVal = 0;
+  let valDate = new Date().toISOString().split('T')[0];
+
+  if (!isClosed) {
+    if (type === 'VALORACIÓ') {
+      currentVal = parseFloat(document.getElementById('entryAmount').value) || 0;
+      valDate = document.getElementById('entryDate').value || valDate;
+    } else {
+      currentVal = parseFloat(document.getElementById('modalCurrentValue').value) || 0;
+      valDate = getLatestValuation(prod, state.entries).date || valDate;
+    }
+  }
 
   const prodEntries = state.entries
     .filter((e) => e.productId === productId)
@@ -297,12 +373,13 @@ export function updateProductStats(productId) {
     .reduce((sum, e) => sum + e.amount, 0);
 
   const totalGlobalInvested = state.entries.reduce(
-    (sum, e) => sum + (e.type === 'SUSCRIPCIÓN' ? e.amount : -e.amount),
+    (sum, e) =>
+      sum + (e.type === 'SUSCRIPCIÓN' ? e.amount : e.type === 'REEMBOLSO' ? -e.amount : 0),
     0
   );
   const netProduct = Math.max(0, invested - returned);
   const pct = totalGlobalInvested > 0 ? ((netProduct / totalGlobalInvested) * 100).toFixed(1) : 0;
-  const xirr = calculateXIRR(prodEntries, currentVal);
+  const xirr = calculateXIRR(prodEntries, [{ value: currentVal, date: valDate }]);
 
   document.getElementById('statPct').textContent = `${pct}%`;
   document.getElementById('statInvested').textContent = fmtCurrency(invested);
@@ -338,7 +415,10 @@ export function saveEntry(e) {
   const type = document.getElementById('entryType').value;
   let productId = document.getElementById('entryProduct').value;
 
+  if (!productId) return;
+
   if (productId === '__NEW__') {
+    if (type === 'VALORACIÓ') return;
     const name = document.getElementById('newProdName').value.trim();
     const platform = document.getElementById('newProdPlatform').value.trim();
     const newProd = {
@@ -350,14 +430,6 @@ export function saveEntry(e) {
     };
     state.products.push(newProd);
     productId = newProd.id;
-  } else {
-    const prod = state.products.find((p) => p.id === productId);
-    if (prod) {
-      prod.closed = document.getElementById('modalProductClosed').checked;
-      prod.currentValue = prod.closed
-        ? 0
-        : parseFloat(document.getElementById('modalCurrentValue').value) || 0;
-    }
   }
 
   if (state.modalMode === 'create') {
@@ -366,6 +438,26 @@ export function saveEntry(e) {
     const idx = state.entries.findIndex((item) => item.id === state.selectedEntryId);
     if (idx !== -1) {
       state.entries[idx] = { ...state.entries[idx], date, amount, type, productId };
+    }
+  }
+
+  const prod = state.products.find((p) => p.id === productId);
+  if (prod) {
+    prod.closed = document.getElementById('modalProductClosed').checked;
+    if (prod.closed) {
+      prod.currentValue = 0;
+    } else if (type === 'VALORACIÓ') {
+      prod.currentValue = getLatestValuation(prod, state.entries).value;
+    } else {
+      const manualVal = parseFloat(document.getElementById('modalCurrentValue').value) || 0;
+      const hasValuations = state.entries.some(
+        (ent) => ent.productId === prod.id && ent.type === 'VALORACIÓ'
+      );
+      if (!hasValuations) {
+        prod.currentValue = manualVal;
+      } else {
+        prod.currentValue = getLatestValuation(prod, state.entries).value;
+      }
     }
   }
 
