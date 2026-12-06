@@ -55,6 +55,14 @@ export function renderPortfolioOverview() {
     return;
   }
 
+  // Total invertido de tots els productes actius visibles (base per al Peso %)
+  const allActiveProdIds = new Set(
+    matchingProducts.filter((p) => !p.closed).map((p) => p.id)
+  );
+  const totalActiveInvested = filteredEntries
+    .filter((e) => e.type === 'SUSCRIPCIÓN' && allActiveProdIds.has(e.productId))
+    .reduce((sum, e) => sum + e.amount, 0);
+
   tbody.innerHTML = platformNames
     .map((platform) => {
       const platProducts = matchingProducts.filter((p) => p.platform === platform);
@@ -82,9 +90,9 @@ export function renderPortfolioOverview() {
 
       const platXirr = calculateXIRR(pEntries, platValuations);
 
-      const baseTotal = totalCurrentVal > 0 ? totalCurrentVal : Math.max(0, netInvested);
-      const basePlat = totalCurrentVal > 0 ? curVal : Math.max(0, inv - ret);
-      const weight = baseTotal > 0 ? ((basePlat / baseTotal) * 100).toFixed(1) + '%' : '0%';
+      // Peso (%) calculat únicament sobre la columna Invertido
+      const weight =
+        totalActiveInvested > 0 ? ((inv / totalActiveInvested) * 100).toFixed(1) + '%' : '0%';
       const xirrClass = platXirr > 0 ? 'pos' : platXirr < 0 ? 'neg' : '';
 
       return `
