@@ -8,6 +8,7 @@ import {
   renderTable,
   renderPortfolioOverview,
   handleProductChange,
+  handleTypeChange,
   updateProductStats,
   saveEntry,
   refreshAll
@@ -40,8 +41,17 @@ function initApp() {
   });
   document.getElementById('showClosedEntries')?.addEventListener('change', renderTable);
 
+  document.getElementById('entryType')?.addEventListener('change', handleTypeChange);
   document.getElementById('entryProduct')?.addEventListener('change', handleProductChange);
   document.getElementById('modalCurrentValue')?.addEventListener('input', () => {
+    const val = document.getElementById('entryProduct').value;
+    if (val !== '__NEW__') updateProductStats(val);
+  });
+  document.getElementById('entryAmount')?.addEventListener('input', () => {
+    const val = document.getElementById('entryProduct').value;
+    if (val !== '__NEW__') updateProductStats(val);
+  });
+  document.getElementById('entryDate')?.addEventListener('change', () => {
     const val = document.getElementById('entryProduct').value;
     if (val !== '__NEW__') updateProductStats(val);
   });
