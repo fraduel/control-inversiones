@@ -7,17 +7,53 @@ export const fmtPct = (num) => {
   return `${sign}${(num * 100).toFixed(2)}%`;
 };
 
-export function calculateXIRR(productEntries, currentValue = 0) {
-  const flows = productEntries.map((e) => ({
-    amount: e.type === 'SUSCRIPCIÓN' ? -Math.abs(e.amount) : Math.abs(e.amount),
-    date: new Date(e.date + 'T00:00:00')
-  }));
+export function getLatestValuation(product, allEntries) {
+  if (product.closed) return { value: 0, date: null };
 
-  if (currentValue > 0) {
-    const todayStr = new Date().toISOString().split('T')[0];
-    flows.push({
-      amount: Math.abs(currentValue),
-      date: new Date(todayStr + 'T00:00:00')
+  const valuations = allEntries
+    .filter((e) => e.productId === product.id && e.type === 'VALORACIÓ')
+    .sort((a, b) => {
+      const dateDiff = b.date.localeCompare(a.date);
+      if (dateDiff !== 0) return dateDiff;
+      return b.id.localeCompare(a.id);
+    });
+
+  if (valuations.length > 0) {
+    return { value: valuations[0].amount, date: valuations[0].date };
+  }
+
+  return {
+    value: parseFloat(product.currentValue) || 0,
+    date: new Date().toISOString().split('T')[0]
+  };
+}
+
+export function calculateXIRR(entries, terminalValuations = []) {
+  // Només les suscripcions i reemborsaments són fluxos reals de caixa
+  const flows = entries
+    .filter((e) => e.type === 'SUSCRIPCIÓN' || e.type === 'REEMBOLSO')
+    .map((e) => ({
+      amount: e.type === 'SUSCRIPCIÓN' ? -Math.abs(e.amount) : Math.abs(e.amount),
+      date: new Date(e.date + 'T00:00:00')
+    }));
+
+  // Afegir les últimes valoracions actives com a valor actual
+  const todayStr = new Date().toISOString().split('T')[0];
+  if (typeof terminalValuations === 'number') {
+    if (terminalValuations > 0) {
+      flows.push({
+        amount: Math.abs(terminalValuations),
+        date: new Date(todayStr + 'T00:00:00')
+      });
+    }
+  } else if (Array.isArray(terminalValuations)) {
+    terminalValuations.forEach((v) => {
+      if (v && v.value > 0) {
+        flows.push({
+          amount: Math.abs(v.value),
+          date: new Date((v.date || todayStr) + 'T00:00:00')
+        });
+      }
     });
   }
 
@@ -61,4 +97,3 @@ export function calculateXIRR(productEntries, currentValue = 0) {
   }
   return null;
 }
-
